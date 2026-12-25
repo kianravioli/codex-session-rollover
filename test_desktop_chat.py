@@ -39,12 +39,21 @@ class DesktopTests(base.unittest.TestCase):
         cwd = str(self.case.root.resolve())
         if method == 'thread/read':
             self.assertEqual(params['threadId'], THREAD)
-            return {'thread': dict(id=THREAD, cwd=cwd, projectId='example')}
+            return {'thread': dict(id=THREAD, cwd=cwd, projectId='example',
+                                  name='Demo', section=getattr(self, 'section', None))}
         if method == 'thread/start':
             self.assertEqual(params, dict(cwd=cwd, model='test-model', projectId='example',
                 ephemeral=False, threadSource='user', sandbox='workspace-write', approvalPolicy='on-request'))
             return dict(thread=dict(id=OTHER, projectId='example', ephemeral=False), cwd=cwd,
                         approvalPolicy='on-request', sandbox={'type': 'workspaceWrite'})
+        if method == 'thread/name/set':
+            self.assertEqual(params, dict(threadId=OTHER, name='Demo — Part 2'))
+            return {}
+        if method == 'thread/section/move':
+            self.assertEqual(params, dict(threadId=OTHER, sectionId='group', beforeThreadId=THREAD))
+            if getattr(self, 'reject_move', False):
+                raise RuntimeError(method)
+            return {}
         self.assertEqual(method, 'turn/start')
         self.assertEqual(params['threadId'], OTHER)
         self.assertEqual(r.read(self.path)['desktop_thread_id'], OTHER)
@@ -65,9 +74,9 @@ class DesktopTests(base.unittest.TestCase):
         r.hook(dict(self.event, hook_event_name='Stop'))
         self.terminal.assert_not_called()
         self.assertEqual(r.read(self.path)['phase'], 'launched')
-        self.open.assert_called_once_with(['/usr/bin/open', '-g', 'codex://threads/' + OTHER],
+        self.open.assert_called_once_with(['/usr/bin/open', 'codex://threads/' + OTHER],
                                           check=True, capture_output=True, timeout=4)
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 4)
         prompt = self.calls[-1][1]['input'][0]['text']
         for file in ('handoff.md', 'readiness.json'):
             self.assertIn(str(self.folder / file), prompt)
@@ -80,11 +89,29 @@ class DesktopTests(base.unittest.TestCase):
                 stream.write(json.dumps(dict(type='event_msg', payload=dict(
                     type='user_message', message=prompt))) + '\n')
             r.hook(event)
-        self.archive.assert_called_once_with(THREAD)
+        self.archive.assert_not_called()
         self.assertEqual(r.read(self.path)['replacement_id'], OTHER)
         self.case.token(200000)
         r.hook(event)
         self.assertEqual(r.read(r.STATE / OTHER / 'state.json')['destination'], 'desktop')
+
+    def test_numbering(self):
+        title = desktop_chat.next_title
+        self.assertEqual(title({'name': 'Demo — Part 2'}, self.folder), 'Demo — Part 3')
+        self.assertEqual(title({'preview': 'private'}, self.folder), self.folder.name + ' — Part 2')
+
+    def test_group(self):
+        self.section = {'id': 'group'}
+        self.case.ready(launch=True)
+        self.assertTrue(r.read(self.path)['desktop_section_copied'])
+        self.assertEqual(self.calls[-1][0], 'turn/start')
+
+    def test_removed_section(self):
+        self.section = {'id': 'group'}
+        self.reject_move = True
+        self.case.ready(launch=True)
+        self.assertFalse(r.read(self.path)['desktop_section_copied'])
+        self.assertEqual([m for m, _ in self.calls].count('turn/start'), 1)
 
     def test_terminal_with_same_source(self):
         self.meta(THREAD, 'codex-tui')
@@ -112,7 +139,7 @@ class DesktopTests(base.unittest.TestCase):
         self.assertEqual(state['desktop_thread_id'], OTHER)
         self.assertEqual(state['desktop_stage'], 'open')
         self.assertNotIn('private', str(state['launch_error']))
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 4)
         self.terminal.assert_not_called()
         self.archive.assert_not_called()
 
@@ -130,7 +157,7 @@ class DesktopTests(base.unittest.TestCase):
             r.hook(dict(self.event, hook_event_name='Stop'))
         self.terminal.assert_not_called()
         self.open.assert_called_once()
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 4)
         self.assertIn('continue the remaining work', self.calls[-1][1]['input'][0]['text'])
 
     def test_existing_terminal_route_preserved(self):

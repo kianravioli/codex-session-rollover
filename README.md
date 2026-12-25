@@ -7,6 +7,8 @@ Keep a long coding task moving when a local Codex conversation gets large. At **
 | Codex Desktop | A new Desktop conversation |
 | Codex CLI on macOS | A fresh session in Terminal.app |
 
+Desktop requests foreground activation and names the new chat “Original title — Part 2”, then Part 3 and so on. It retains the project ID and requests placement beside the original in its server-side sidebar section. Unfiled chats stay available for later sorting. A rejected name or section request is recorded in the private launch state.
+
 For example, if you’re halfway through debugging a game, the next chat can pick up the failing test, the files you changed and the next experiment. It gets a written summary. Live browser tabs, tool connections and extra permissions may need to be reconnected.
 
 This is an experimental community project for macOS. It relies on local Codex transcript and app-server formats that may change. The tests simulate launches. They cannot confirm Desktop attachment on your Mac.
@@ -45,7 +47,7 @@ Open **/hooks** in Codex. Review and trust the five **Checking safe session roll
 1. A hook checks the current root session’s latest recorded request input. This is an estimate of context size. It excludes cumulative totals and ignores stale measurements. Missing hooks, compaction or large transcript entries can cause a missed crossing.
 2. The agent checks for active writes, outstanding approvals and blockers. It writes `handoff.md` and `readiness.json` in `~/.codex/usage-monitor/rollovers/<session-uuid>/`. Keep that folder private. Summaries may contain sensitive project details.
 3. Once the agent reports it is safe, the launcher checks readiness, records a hash of the handoff and claims one launch. The Stop fallback shares that claim. A completed task gets a fresh chat that confirms readiness and stops.
-4. A matching replacement hook acknowledges startup. Only then does the script attempt reversible archival of the old conversation. No Terminal windows are closed.
+4. A matching replacement hook acknowledges startup. New Desktop handoffs keep both chats visible for project organizers. Terminal and legacy handoffs attempt reversible archival after acknowledgment. No Terminal windows are closed.
 
 ## Troubleshooting
 

@@ -120,7 +120,7 @@ def instructions(folder):
             f'handoff to {folder / "handoff.md"}, fill {folder / "readiness.json"}, '
             f'then run: {shlex.join([sys.executable, str(ROOT / "rollover.py")])} seal --thread {folder.name} --launch. '
             'After sealing and the one launch attempt, end this turn. Launch one fresh session in the original app (Desktop or Terminal) even for completed work (remaining: []). '
-            'It archives this session after starting. Never create another '
+            'Desktop keeps the source visible. Terminal attempts archival after acknowledgment. Never create another '
             'replacement yourself. If blocked, record the blocker and tell the user.')
 
 
@@ -247,6 +247,8 @@ def acknowledge(event):
                 return
         state.update(replacement_id=child_id, acknowledged_at=time.time())
         save(folder / 'state.json', state)
+        if state.get('destination') == 'desktop' and state.get('keep_desktop_source'):
+            return
     archive_parent(parent)
 
 

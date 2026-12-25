@@ -1,6 +1,7 @@
 """Start a durable local chat and open only its exact UUID in Codex Desktop."""
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import subprocess
@@ -47,6 +48,15 @@ def connection():
             ws.close(timeout=1)
 
 
+def next_title(parent, cwd):
+    title = ' '.join((parent.get('name') or '').split())
+    if not title or title.startswith(('Continue the authorized task from ', 'Read /')):
+        title = cwd.name or 'Codex'
+    match = re.fullmatch(r'(.+) — Part ([0-9]{1,8})', title)
+    base, number = (match[1], int(match[2]) + 1) if match else (title, 2)
+    return f'{base[:120].rstrip()} — Part {number}'
+
+
 def launch(state, prompt, remember):
     cwd = Path(state['cwd'])
     if not cwd.is_dir():
@@ -74,6 +84,22 @@ def launch(state, prompt, remember):
                 or result['approvalPolicy'] != 'on-request' or result['thread'].get('ephemeral')
                 or result['thread'].get('projectId') != parent.get('projectId')):
             raise ValueError('Replacement settings mismatch')
+        # Set the name before the handoff becomes the default preview.
+        # A cosmetic RPC failure must never trigger a second launch.
+        state['keep_desktop_source'] = True
+        try:
+            request('thread/name/set', dict(threadId=child, name=next_title(parent, cwd)))
+            state['desktop_named'] = True
+        except RuntimeError:
+            state['desktop_named'] = False
+        section = (parent.get('section') or {}).get('id')
+        if section:
+            try:
+                request('thread/section/move', dict(threadId=child, sectionId=section,
+                                                   beforeThreadId=parent['id']))
+                state['desktop_section_copied'] = True
+            except RuntimeError:
+                state['desktop_section_copied'] = False
         state['desktop_stage'] = 'submit'
         turn = request('turn/start', {'threadId': child, 'input': [
             {'type': 'text', 'text': prompt, 'text_elements': []}]})['turn']
@@ -82,6 +108,6 @@ def launch(state, prompt, remember):
         state.update(desktop_turn_id=turn['id'], desktop_stage='open')
         remember()
         # Never send keystrokes to an active chat or embed private notes in a URL.
-        subprocess.run(['/usr/bin/open', '-g', 'codex://threads/' + child],
+        subprocess.run(['/usr/bin/open', 'codex://threads/' + child],
                        check=True, capture_output=True, timeout=4)
         state.update(desktop_stage='dispatched', child_claimed=True)
